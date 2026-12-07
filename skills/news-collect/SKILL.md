@@ -362,7 +362,7 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
 
 ### 单篇入库的交付汇报格式
 
-**用户定的粒度：结论 + 要点，整条 3~6 行**（他明确抱怨过「对话里显示太多、占屏幕空间」）。一次处理完只回一段，按这个顺序（飞书**不支持 markdown 表格渲染**，用 emoji + 加粗列表，不要贴表格）：
+**用户定的粒度：结论 + 要点，整条 3~6 行**（他明确抱怨过「对话里显示太多、占屏幕空间」）。**整条回执含标题控制在 15 行以内**——超过就是又写成了报告。一次处理完只回一段，按这个顺序（飞书**不支持 markdown 表格渲染**，用 emoji + 加粗列表，不要贴表格）：
 
 1. **标题**——只写标题，**不附文章链接**（用户 2026-10-29 明确要求：入库回执的飞书消息里不要再出现链接。链接只落表格 `link` 字段与本地 md 的 frontmatter，不在聊天里重复）
 2. **摘要**：3~6 行，留住关键数字、做法、结论；脚本摘要偏薄就补写，并把补写版回填表格 `description`
@@ -877,6 +877,25 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 > ⚠️ **绝不能拿「最新一条」当「刚写的那条」**：`--limit 1` 只按 updatetime 排序，刚写入的记录排序可能滞后，取到的往往还是上一篇。用它去 `+record-batch-update` 会**把上一篇的 description 覆盖成本篇内容**（本会话真实发生过，事后要两条都修）。规则：**标题不匹配就不写**；批量更新时用 `update_records` 一次带多个 recID，写完逐条回读 title/description 核对。
 >
 > **安全取 recID 的写法**：`+record-list --sort-json '[{"field":"updatetime","desc":true}]' --limit 5 > r.txt`，再 `grep -n "<标题片段>" r.txt` 定位标题行，**从同一行取 recID**（markdown 表里 recID 与 title 在同一行）。不要用 `grep rec[A-Za-z0-9]* | head -1`——那是「最新」，不是「本篇」；标题行没命中就说明这条还没写进去，先回读确认，不要硬着头皮更新。
+>
+> **可照抄的取 recID 片段**（标题命中才取值，命中不到就打印 `NO_MATCH` 并停下）：
+>
+> ```bash
+> cd ~/.hermes/cache/scratch && lark-cli base +record-list \
+>   --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" --table-id "tblXp6DHjQPomXbv" --as user \
+>   --sort-json '[{"field":"updatetime","desc":true}]' --limit 5 > r.txt 2>&1
+> python3 - <<'PY'
+> import re
+> key = "<标题片段>"
+> for line in open('/Users/felix/.hermes/cache/scratch/r.txt', encoding='utf-8'):
+>     if key in line:
+>         m = re.search(r'rec[A-Za-z0-9]{8,}', line)
+>         if m: print(m.group(0)); break
+> else: print('NO_MATCH')
+> PY
+> ```
+>
+> **批量入库时的固定收尾**：每篇都走「取 recID → 写 `updNNN.json`（`{"update_records":{rid:{"description":...}}}`）→ `+record-batch-update --json @./updNNN.json` → 回读该 recID 的 title + description」；`ok: true` 不等于改对了记录，只等于命令执行了。
 
 > ⚠️ **从 record-search 输出里取 recID 用正则，不要按行号 `sed -n`**：输出前面会多出一行 `_record_id is metadata for record operations...` 的说明，表头行号随查询漂移，`sed -n '3p'` / `'5p'` 取到的是表头或分隔线。用 `re.search(r'rec[A-Za-z0-9]{8,}', stdout)` 一次拿到。
 
