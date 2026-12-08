@@ -506,7 +506,10 @@ python3 scripts/fix_raw_filenames.py --apply    # 执行
 `collect_v2.py` 把仓库页当普通网页抓，结果是 `title = "GitHub - owner/repo: <英文描述> · GitHub"`、`author` 为空、`source` 落 `Github`，摘要也读不出星标/许可证/支持范围。**入库后必须改写**，否则表里会攒一堆英文长标题。
 
 1. 取元数据：`curl -sS https://api.github.com/repos/<owner>/<repo>` → `description` / `stargazers_count` / `language` / `license.spdx_id` / `default_branch`
-2. 取 README：`curl -sS https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/README.md | head -120`
+2. 取 README：`curl -sS https://raw.githubusercontent.com/<owner>/<repo>/<default_branch>/README.md > /tmp/readme.md`
+   - **API 返回 null 不代表仓库不可用**：未鉴权的 `api.github.com` 常限流，`json.load` 会抛 `'NoneType' object has no attribute 'get'`。**不要因此放弃入库或改用浏览器**，直接走 raw README；`main` 拿不到就试 `master`。
+   - **别用 `| head -120` / `head -c N` 截断目录**：教程/手册类仓库的章节表常在中段，截断后只剩开头几行，摘要就会漏掉下篇。落盘后 `grep -nE '^#{2,4} |^\| \[' /tmp/readme.md` 定位章节区，再用 `read_file` 按 offset 读那一段。
+   - **仓库是书 / 文档站 / 教程（README 里是章节目录），摘要按章节结构写**，不要硬套「定位 + 能力条 + 许可证」的产品模板：先写它是什么手册、由谁维护，再按「上篇 N 章各讲什么 → 下篇 N 个专题 → 配套代码/环境门槛」压缩；每章只留机制名（如上下文管理、Agent Infra、断点恢复），不抄章号标题全文。
 3. 重写三处：`title` 用「中文可读名：一句话定位（开源·语言）」；`source` 用 `owner`；`description` 写「定位 + 2–4 条能力 + 关键设计 + 部署形态/许可证」——**能力条数比形容词有用**，把支持的工具名、协议名、硬数字列出来
 4. 同步本地 md 的 `#` 标题、`**作者**` 与 `## 摘要`，再 `+record-batch-update` 覆盖 title/source/description，回读确认
 
@@ -862,6 +865,7 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 **处理**：
 0. **先取证再动笔**：本地 md 上先 `grep -nE '[0-9]+(\.[0-9]+)?\s*(%|倍|条|个|人|天|周|月|美元)'` 和 `grep -nE '^#{2,4} '` 各扫一遍，把榜单分数、比例、候选数、耗时捞出来再写——凭印象重写必漏掉支撑结论的数字（实测漏过 2.95%、40.5%、1800 条候选、0.4 分差这类关键值）。`grep '^#{2,4} '` 为空不代表没内容（微信稿常整篇只有一个 `## 正文`），改扫段落首句。
 1. 重跑一次 `python3 scripts/collect_v2.py <URL>`（脚本自带降级链，可能换到另一个引擎就好了）
+   - **改摘要前先定位文件：直接用结果 JSON 的 `raw_markdown_path`**。按标题自己拼文件名经常找不到——保存时标题里的个别词会被改写（「不用」↔「不会」）、标点也换成全角；路径丢了就 `ls raw/ | grep '<日期前缀>_'` 取命中项，别拿名字最像的猜（会改错篇）。
 2. 仍薄就读本地 md 的 `## 正文` 重写摘要，**两处一起改**（只改表格会让 md 与表长期不一致，下次检索对不上）：本地 md 用 `patch` 替换 `## 摘要` 与下一条 `---` 之间的整段，批量重写时用这个定位（`count=1` 只动摘要段，不碰正文里的 `---`）：
 
    ```python
