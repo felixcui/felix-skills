@@ -43,8 +43,10 @@ pip3 install requests beautifulsoup4 pyyaml
 ### 基础用法（抓取 + 摘要 + 飞书/IMA 分发）
 
 ```bash
-python3 scripts/collect_v2.py <文章URL>
+/opt/homebrew/bin/python3 scripts/collect_v2.py <文章URL>
 ```
+
+> ⚠️ **别用裸 `python3`**：本机 `python3` 解析到 `/usr/bin/python3`（3.9），而 `PYTHONPATH` 指向 Hermes 安装的 3.14 venv site-packages——3.9 去 import 3.14 的 `urllib3` 会在 `import requests` 处直接炸：`TypeError: unsupported operand type(s) for |: 'type' and 'type'`（报在 `urllib3/_base_connection.py`，看着像依赖坏了，其实是解释器版本错配）。固定写 `/opt/homebrew/bin/python3`（3.14）即可，不需要装包、也不需要改 `PYTHONPATH`。
 
 > 默认情况下，脚本会将结果推送到飞书和 IMA。NotebookLM 已停用，没有对应开关。
 
@@ -369,6 +371,8 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
 3. **一行落盘回执**：`📄 本地 md 已存 ｜ ✅ IMA「AI资讯」已入库`（IMA 失败就改成 `❌` 并说明需人工补导；路径不必贴全，除非用户追问）
 4. **对不上的地方**：标题、来源、分类与主题明显不符时一句话点出 + 建议值（改过的写清改了什么）
 5. **一句「与你相关的点」**：挂到用户当下在做的事上（日报口径、会议表、提醒、Hermes 自身配置），没有就省略。**硬上限两句、不分成小标题/加粗列表**：这一段最容易膨胀成“三条建议 + 一个行动项”，把原本 3~6 行的回执撑成一篇报告，违背用户定的粒度；要展开就等用户追问。
+>
+> ⚠️ **建议先过一遍「用户有没有这个场景」，没有就明说用不上**：文章再热，落到用户身上也可能是负收益（个人用不到的高并发方案、把登录态同步到云端的便利、需要整队人一起换的协作平台）。这种情况下写一句「这条你用不上，先别碰」+ 一句原因，比硬凑一个行动项可信得多；反过来，能用的就落到一条可执行的命令或一页纸动作（加一条巡检命令、在规范里加一段），不要停在「值得关注」。判断依据是他的角色（4 人技术团队负责人 + 30 人单位的技术保障）和现行约束（凭据不外流、内网优先、模型能力边界），不是文章的热度。
 
 > ⚠️ **连续同题批次别复读同一条建议**：用户一口气发来一串链接、其中多篇讲同一件事（限流、调度、上下文、十倍目标这类）时，第 2 篇起不要再给同一条「与你相关的点」——先点一句「这是本周第 N 篇讲 X」，然后把建议换成**比上一篇更靠后的一步**（上一篇说「加校验」，这篇就落到「具体加哪一条」）；想不出更靠后的一步就整段省略。同一句建议连发三遍，用户会当噪音跳过，连带把真正有用的那条也跳过。
 
@@ -902,6 +906,8 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 > else: print('NO_MATCH')
 > PY
 > ```
+>
+> **一眼看清「recID + 标题」对照**：`+record-list` 默认输出 markdown 表，recID 与 title 在同一行，用 `grep -oE '^\| reczz[A-Za-z0-9]+ \| .{0,20}'` 一次列出最近几条的 id 前缀与标题，比 ndjson 省事，也不用碰会退化成二维数组的 `--format json`。多篇连着处理、或上一篇被中断后回头补做时，用它挑出本篇的 recID，而不是取最新一条。
 >
 > **批量入库时的固定收尾**：每篇都走「取 recID → 写 `updNNN.json`（`{"update_records":{rid:{"description":...}}}`）→ `+record-batch-update --json @./updNNN.json` → 回读该 recID 的 title + description」；`ok: true` 不等于改对了记录，只等于命令执行了。
 
