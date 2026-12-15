@@ -47,12 +47,16 @@ pip3 install requests beautifulsoup4 pyyaml
 ```
 
 > ⚠️ **别用裸 `python3`**：本机 `python3` 解析到 `/usr/bin/python3`（3.9），而 `PYTHONPATH` 指向 Hermes 安装的 3.14 venv site-packages——3.9 去 import 3.14 的 `urllib3` 会在 `import requests` 处直接炸：`TypeError: unsupported operand type(s) for |: 'type' and 'type'`（报在 `urllib3/_base_connection.py`，看着像依赖坏了，其实是解释器版本错配）。固定写 `/opt/homebrew/bin/python3`（3.14）即可，不需要装包、也不需要改 `PYTHONPATH`。
+>
+> **cron 里同样要写绝对路径**：cron 由网关进程拉起，PATH 里 `/usr/bin` 排在 `/opt/homebrew/bin` 前面，且 `PYTHONPATH` 依旧指向 3.14 venv——裸 `python3` 在交互式会话里可能碰巧能跑，到了 06:30 的定时任务里就炸。写 cron prompt 时把解释器写成 `/opt/homebrew/bin/python3 <绝对脚本路径>`，并在 prompt 里加一句“必须用绝对路径，不要用裸 python3”。
+>
+> **改本文件里的命令时不要全局替换 `python3`**：文件里既有裸 `python3` 也有 `/opt/homebrew/bin/python3`，直接 replace_all 会把后者变成 `/opt/homebrew/bin//opt/homebrew/bin/python3`（`ok: true`，不报错）。按 `^python3 `、`` `python3 ``、`> python3 ` 这几种前缀分别替换，改完 `grep -c '/opt/homebrew/bin//'` 应为 0。
 
 > 默认情况下，脚本会将结果推送到飞书和 IMA。NotebookLM 已停用，没有对应开关。
 
 示例：
 ```bash
-python3 scripts/collect_v2.py "https://mp.weixin.qq.com/s/nhzMNSc_-TQefSLz9Gb08A"
+/opt/homebrew/bin/python3 scripts/collect_v2.py "https://mp.weixin.qq.com/s/nhzMNSc_-TQefSLz9Gb08A"
 ```
 
 ### ~~生成 NotebookLM 格式~~（已停用）
@@ -67,13 +71,13 @@ echo "https://mp.weixin.qq.com/s/url1" > urls.txt
 echo "https://example.com/article2" >> urls.txt
 
 # 批量处理
-python3 scripts/collect_v2.py --batch urls.txt
+/opt/homebrew/bin/python3 scripts/collect_v2.py --batch urls.txt
 ```
 
 ### 仅抓取不推送（改脚本后的冒烟测试也走这条）
 
 ```bash
-python3 scripts/collect_v2.py <URL> --no-push
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --no-push
 ```
 
 > ⚠️ **冒烟测试会留下副本 md**：同名文章已存在时 `save_raw_markdown()` 会自动加 `_2` 后缀，跑完 `raw/` 里就多一份没有入库记录的孤儿文件。验证完立刻删掉它（按刚输出的 `raw_markdown_path` 精确删除），否则下次按标题找文件会挑错版本。
@@ -83,17 +87,17 @@ python3 scripts/collect_v2.py <URL> --no-push
 ### 自定义 webhook
 
 ```bash
-python3 scripts/collect_v2.py <URL> --webhook "https://your-webhook-url"
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --webhook "https://your-webhook-url"
 ```
 
 ### 选择摘要引擎
 
 ```bash
 # GLM API（默认，速度快）
-python3 scripts/collect_v2.py <URL> --summary-engine glm
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --summary-engine glm
 
 # 纯规则提取（无 API 调用）
-python3 scripts/collect_v2.py <URL> --summary-engine rule
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --summary-engine rule
 ```
 
 > GLM API 配置自动从 `~/.hermes/config.yaml` 读取。如果 GLM 不可用（余额不足、网络等），自动降级为规则提取。
@@ -101,7 +105,7 @@ python3 scripts/collect_v2.py <URL> --summary-engine rule
 ### 调整摘要长度
 
 ```bash
-python3 scripts/collect_v2.py <URL> --summary-length 150
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --summary-length 150
 ```
 
 > **摘要必须是纯文本（2026-11-16 起）**：提示词明确禁止 Markdown，且 `_strip_markdown_markup()` 会在返回前再剥一遍 `**加粗**`、`#`、`- / 1.` 列表、`` `代码` `` 和表格符号。原因：飞书多维表格的 `description` 字段和飞书消息都不渲染 Markdown，带星号会原样显示。改写摘要或手工回填 `description` 时同样不要用 Markdown。
@@ -109,7 +113,7 @@ python3 scripts/collect_v2.py <URL> --summary-length 150
 ### 自定义文章保存路径
 
 ```bash
-python3 scripts/collect_v2.py <URL> --output-dir ~/Desktop/my_news
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --output-dir ~/Desktop/my_news
 ```
 > 默认会将抓取的文章 Markdown 存储到 `~/work/github/media-conent/raw` 目录中。支持 `~/` 写法。
 
@@ -274,7 +278,7 @@ FEISHU_FIELDS = ["title", "link", "description", "source", "category", "updateti
 >
 > **⚠️ 曾经的反面结论已作废**：早期文档说「分类偏差是飞书 AI 字段造成的、别动脚本分类器」——那是错的（当时没现场核字段类型）。现在分类**完全由脚本判定**，偏差就是分类器的问题，**应当去改**。
 >
-> **改分类口径后要自检**：`python3 ~/.hermes/skills/felix-skills/skills/news-collect/scripts/eval_classify.py <records.md> <raw_dir> N` 回放最近 N 篇，输出「表内分类 vs 新判定」对照，用数据说话而不是靠感觉。
+> **改分类口径后要自检**：`/opt/homebrew/bin/python3 ~/.hermes/skills/felix-skills/skills/news-collect/scripts/eval_classify.py <records.md> <raw_dir> N` 回放最近 N 篇，输出「表内分类 vs 新判定」对照，用数据说话而不是靠感觉。
 
 ### IMA 知识库配置
 
@@ -450,7 +454,7 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
 **无需手动干预**——脚本已内置三级降级。如需强制使用规则引擎：
 
 ```bash
-python3 scripts/collect_v2.py <URL> --summary-engine rule
+/opt/homebrew/bin/python3 scripts/collect_v2.py <URL> --summary-engine rule
 ```
 
 ### 摘要引擎认证失败
@@ -509,8 +513,8 @@ curl -s "$(grep 'base_url' ~/.hermes/config.yaml | head -1 | awk '{print $2}')/c
 **历史文件不会自己改名**，需要时跑一次（只改非法字符与结尾句点，保留空格，避免整库改名）：
 
 ```bash
-python3 scripts/fix_raw_filenames.py            # 预览
-python3 scripts/fix_raw_filenames.py --apply    # 执行
+/opt/homebrew/bin/python3 scripts/fix_raw_filenames.py            # 预览
+/opt/homebrew/bin/python3 scripts/fix_raw_filenames.py --apply    # 执行
 ```
 
 改名不影响飞书记录——多维表格里不存本地路径，回执里的「本地 md 已存」按文件名说即可。
@@ -884,7 +888,7 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 
 **处理**：
 0. **先取证再动笔**：本地 md 上先 `grep -nE '[0-9]+(\.[0-9]+)?\s*(%|倍|条|个|人|天|周|月|美元)'` 和 `grep -nE '^#{2,4} '` 各扫一遍，把榜单分数、比例、候选数、耗时捞出来再写——凭印象重写必漏掉支撑结论的数字（实测漏过 2.95%、40.5%、1800 条候选、0.4 分差这类关键值）。`grep '^#{2,4} '` 为空不代表没内容（微信稿常整篇只有一个 `## 正文`），改扫段落首句。
-1. 重跑一次 `python3 scripts/collect_v2.py <URL>`（脚本自带降级链，可能换到另一个引擎就好了）
+1. 重跑一次 `/opt/homebrew/bin/python3 scripts/collect_v2.py <URL>`（脚本自带降级链，可能换到另一个引擎就好了）
    - **改摘要前先定位文件：直接用结果 JSON 的 `raw_markdown_path`**。按标题自己拼文件名经常找不到——保存时标题里的个别词会被改写（「不用」↔「不会」）、标点也换成全角；路径丢了就 `ls raw/ | grep '<日期前缀>_'` 取命中项，别拿名字最像的猜（会改错篇）。
 2. 仍薄就读本地 md 的 `## 正文` 重写摘要，**两处一起改**（只改表格会让 md 与表长期不一致，下次检索对不上）：本地 md 用 `patch` 替换 `## 摘要` 与下一条 `---` 之间的整段，批量重写时用这个定位（`count=1` 只动摘要段，不碰正文里的 `---`）：
 
@@ -908,7 +912,7 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 > cd ~/.hermes/cache/scratch && lark-cli base +record-list \
 >   --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" --table-id "tblXp6DHjQPomXbv" --as user \
 >   --sort-json '[{"field":"updatetime","desc":true}]' --limit 5 > r.txt 2>&1
-> python3 - <<'PY'
+> /opt/homebrew/bin/python3 - <<'PY'
 > import re
 > key = "<标题片段>"
 > for line in open('/Users/felix/.hermes/cache/scratch/r.txt', encoding='utf-8'):

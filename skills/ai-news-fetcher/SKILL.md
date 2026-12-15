@@ -15,22 +15,22 @@ description: 获取微信公众号 RSS 中的 AI 资讯并生成每日分类日�
 
 ```bash
 # 获取最近一天的资讯，输出 Markdown
-python3 scripts/fetch_ai_news.py
+/opt/homebrew/bin/python3 scripts/fetch_ai_news.py
 
 # 仅用规则分类
-python3 scripts/fetch_ai_news.py --method rule
+/opt/homebrew/bin/python3 scripts/fetch_ai_news.py --method rule
 
 # 创建微信公众号草稿
-python3 scripts/publish_to_wechat.py --create-draft
+/opt/homebrew/bin/python3 scripts/publish_to_wechat.py --create-draft
 
 # 创建并发布文章
-python3 scripts/publish_to_wechat.py --publish
+/opt/homebrew/bin/python3 scripts/publish_to_wechat.py --publish
 
 # 指定日期创建草稿
-python3 scripts/publish_to_wechat.py --create-draft --date YYYY-MM-DD
+/opt/homebrew/bin/python3 scripts/publish_to_wechat.py --create-draft --date YYYY-MM-DD
 
 # 创建草稿时跳过 DevMaster 入库
-python3 scripts/publish_to_wechat.py --create-draft --no-db
+/opt/homebrew/bin/python3 scripts/publish_to_wechat.py --create-draft --no-db
 ```
 
 `--days` 可指定查询天数。`--date` 仅由发布脚本支持。发布脚本负责串起获取、生成 Markdown、转换 HTML 和创建草稿，不要改为手工分步执行。`--publish` 会实际发布；预览时使用 `--create-draft`。
@@ -50,7 +50,7 @@ cd ~/.hermes/skills/felix-skills/skills/ai-news-fetcher
 K=$(grep '^AI_NEWS_API_KEY=' .env | cut -d= -f2)
 B=$(grep '^AI_NEWS_API_BASE=' .env | cut -d= -f2)
 curl -s "$B/api/query?k=$K&content=0&before=$(date +%Y%m%d)&after=$(date -v-3d +%Y%m%d)" -o /tmp/feed.json
-python3 - <<'PY'
+/opt/homebrew/bin/python3 - <<'PY'
 import importlib.util, json
 spec = importlib.util.spec_from_file_location("fan", "scripts/fetch_ai_news.py")
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -81,7 +81,7 @@ PY
 - **公众号与飞书同一口径**：两端共用同一份 markdown，不要按平台分叉（`format_news_markdown` 的 `platform` 参数是历史遗留，函数里并未使用）。
 - **排除活动/招募类主题**：活动、会议、沙龙、嘉年华、报名、征集、招聘、课程招生、比赛报名及其回顾稿/宣传稿，不参与热点归纳（正文里这类标题本就被过滤，热点再捞回来等于绕过过滤器）。这条要写成提示词的**第 1 条**「先剔除再归纳」，并明写「即使条数最多、占比最高也不能成为热点」——放末尾当补充规则会被同一批要求里的「按涉及文章数排序」压过（实测注入 4 条同类标题时模型照样把它排成热点）。
 - 上述任一条要改，必须同时改三处：`summarize_hot_topics_with_ai` 的提示词、`valid_topics` 的字段校验、`format_news_markdown` 的条目拼装。只改一处会出现「模型输出两句、排版只拼一句」的错位。
-- 改完要实跑验证：热点提示词改动直接跑 `python3 scripts/verify_hot_topics.py`（真实 feed 跑一遍 + 注入 4 条活动/招募标题再跑一遍，断言热点不含活动词、不含报道腔、每条一句话；退出码 1 = 有失败项）；排版改动渲染后数 `<strong>`。改完按 [references/wechat-draft-refresh.md](references/wechat-draft-refresh.md) 原地刷新当天草稿。
+- 改完要实跑验证：热点提示词改动直接跑 `/opt/homebrew/bin/python3 scripts/verify_hot_topics.py`（真实 feed 跑一遍 + 注入 4 条活动/招募标题再跑一遍，断言热点不含活动词、不含报道腔、每条一句话；退出码 1 = 有失败项）；排版改动渲染后数 `<strong>`。改完按 [references/wechat-draft-refresh.md](references/wechat-draft-refresh.md) 原地刷新当天草稿。
 
 ## 标题与摘要（digest）口径
 
@@ -144,7 +144,7 @@ curl -s "$B/api/query?k=$AI_NEWS_API_KEY&content=0&before=$(date -v+1d +%Y%m%d)&
 - **补跑当天日报前先查两处，别直接重跑**：① `sqlite3 ~/.hermes/cron/executions.db "select scheduled_instant,started_at,status,error from executions where job_id='8935b4b3eda1' order by started_at desc limit 3;"` 拿失败原文（比翻 cron 输出准确）；② `draft/batchget` 确认当天草稿是否已存在——已存在就按 [references/wechat-draft-refresh.md](references/wechat-draft-refresh.md) 用 `draft/update` 原地刷新，重跑 `--create-draft` 会多出一份同标题草稿。列草稿用技能目录下的脚本环境（该模块的类名是 **`WeChatAPIClient`**，写成 `WeChatClient` 会 ImportError）：
 
   ```bash
-  cd ~/.hermes/skills/felix-skills/skills/ai-news-fetcher && python3 - <<'PY'
+  cd ~/.hermes/skills/felix-skills/skills/ai-news-fetcher && /opt/homebrew/bin/python3 - <<'PY'
   import sys, datetime
   sys.path.insert(0, '/Users/felix/.hermes/skills/felix-skills/skills/aicoding-news-weekly/scripts')
   from dotenv import load_dotenv; load_dotenv('.env')

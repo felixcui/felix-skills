@@ -24,7 +24,7 @@ description: 监控指定 X 用户的新推文，生成中文总结后通过飞�
 ### 步骤1：抓取推文数据
 
 ```bash
-python3 scripts/fetch_new_tweets.py
+/opt/homebrew/bin/python3 scripts/fetch_new_tweets.py
 ```
 
 - 无新推文时输出 `NO_NEW_TWEETS` 并退出码 1
@@ -33,7 +33,7 @@ python3 scripts/fetch_new_tweets.py
 ### 步骤2：生成中文总结并格式化输出
 
 ```bash
-python3 scripts/summarize_tweets.py /tmp/x-monitor-new-tweets.json --batch
+/opt/homebrew/bin/python3 scripts/summarize_tweets.py /tmp/x-monitor-new-tweets.json --batch
 ```
 
 - 脚本自动调用 LLM（降级链：技能 .env 主模型 → 技能 .env deepseek → 规则摘要）对每条推文生成中文总结
@@ -128,7 +128,7 @@ deliver: origin
 ## ⚠️ Cron 模式限制
 
 - **`execute_code` 在 cron 中被禁用**：cron 任务无用户在场审批，`execute_code` 调用会被拦截（`"cron jobs run without a user present to approve it"`）。格式化推文数据时必须使用 `terminal` 内联 Python 或直接拼接，不要用 `execute_code`。
-- **`terminal` 内联 Python 的 shell 转义**：`terminal` 中写 Python 时，字符串中的引号和 `$` 需要转义，复杂格式化容易出错。推荐方案：先将 JSON 落盘到 `/tmp/`（脚本已自动写入），再用 `python3 -c "import json; ..." $(cat /tmp/file.json)` 读取并格式化。
+- **`terminal` 内联 Python 的 shell 转义**：`terminal` 中写 Python 时，字符串中的引号和 `$` 需要转义，复杂格式化容易出错。推荐方案：先将 JSON 落盘到 `/tmp/`（脚本已自动写入），再用 `/opt/homebrew/bin/python3 -c "import json; ..." $(cat /tmp/file.json)` 读取并格式化。
 
 ## Cron 任务
 
@@ -136,7 +136,7 @@ deliver: origin
 - 调度：每天 11:30、18:00（**AM 已按用户要求暂停，当前仅 18:00 运行**）
 - Agent 执行步骤：
   1. cd /Users/felix/.hermes/skills/felix-skills/skills/x-monitor
-  2. 运行 `python3 scripts/fetch_new_tweets.py` 获取用户新推文
-  3. 如有新推文，运行 `python3 scripts/summarize_tweets.py /tmp/x-monitor-new-tweets.json --batch` 生成中文总结
+  2. 运行 `/opt/homebrew/bin/python3 scripts/fetch_new_tweets.py` 获取用户新推文
+  3. 如有新推文，运行 `/opt/homebrew/bin/python3 scripts/summarize_tweets.py /tmp/x-monitor-new-tweets.json --batch` 生成中文总结
   4. 将脚本输出直接作为最终输出（系统会自动投递）
   5. 始终推送（即使无新内容也要汇报）
