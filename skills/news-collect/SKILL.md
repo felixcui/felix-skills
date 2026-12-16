@@ -325,6 +325,7 @@ IMA_API_BASE = "https://ima.qq.com"
 > - 按 URL / 短链查：`+record-list --sort-json '[{"field":"updatetime","desc":true}]' --limit 500 --format ndjson --output ./recs.ndjson --overwrite`，再 `grep "<短链 id>"`——**同一篇换短链重发，只有这一步抓得到**；ndjson 每行带字段名，可直接 `json.loads` 取 `record_id / title / updatetime`
 > - `--limit 2000` 不代表覆盖最新：不给 `--sort-json` 时返回的是最早一批，按 URL 查重必须同时倒序排序
 > - 命中后先核对标题再决定：同标题 + 已在表 = 跳过入库，回执写「已入库过、同一篇」，不重跑脚本
+> - **只给了 URL 时标题从哪来**：先 `curl -sS -m 30 -A '<桌面 Chrome UA>' "<URL>" -o art.html`，从 `property="og:title"` 取标题（顺带 `grep -oE 'var nickname = htmlDecode\("[^"]+"\)'` 拿公众号名），去空白标点后与最近 60 条比对——**不能为了看标题先去跑脚本**，脚本一跑就已经入库了。
 > - **`--format ndjson` 必须配 `--output <file>`**：只用 shell 重定向（`> recs.ndjson`）拿到的是**manifest 头**（`records_count` 等），不是逐行记录，`grep` 标题/短链会全部落空。要么加 `--output ./recs.ndjson --overwrite`，要么就用默认 markdown 表 + `grep <标题片段>` 取 recID
 1. **抓取内容**
 2. **生成摘要**
@@ -363,6 +364,8 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
    ⚠️ **主语归属也要核**：脚本常把「背景里提到的公司或产品」写成发布方——原文前一段在讲 Anthropic 的 Claude Motion，后一段讲 OiiOii 上线同类功能，摘要开头就变成「Anthropic 推出 OiiOii Motion」。规则：摘要里每个「谁发布 / 谁做了 / 谁宣布」，都要在原文里找到**同一主语的句子**；两个产品/公司同时出现时各写一句，不要合并成一个主语。同类高发场景：同一赛道两家先后发布、大厂被当作创业公司产品的背书、文章开头用某巨头举例而主体是另一家。
 
 8. **分类门（回执前先判体裁，再看主题）**：体裁一分就先落类——播客 / 访谈 / AMA / 圆桌 / 投资人观点、组织与职场观察 → `其他`；课程 / 教程合集 / 学习路线 → `个人生产力`；已上线成品应用 → `行业应用`；本体 / 知识工程 → `AI软件工程`；剩下的才按技术主题分。分类器见到「Agent」「模型」关键词会一律塞 `Agent基建` / `模型技术`，与体裁不符就 `+record-batch-update` 改掉、回读，回执里一句话写明改成了什么。
+
+   **拿不准主题归属时，先看表里同类文章怎么归**：`+record-list --limit 60` 里 grep 相似主题的 title，读它的 `category`，保持同一主题在同一张表里归类一致（例：本体 / 知识工程 / RAG 落点相近，先确认前几篇归在哪，再决定要不要改）。单篇判错的代价是一次改值，同类前后不一致的代价是整张表无法按类别检索。
 
 > ⚠️ Wiki 同步已从收集流程中移除，改为每日例行维护任务（21:00）统一批量同步。
 
