@@ -66,6 +66,31 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
 
 标题必须与本文完全一致才认；`--limit 1` 常常还是上一篇（写入传播有延迟）。
 
+### Open Artifacts 分享页（`openartifacts.net/a/<id>`）
+
+页面是纯 SPA（`<div id="root">` 空壳），HTML 里只有 og 标签；**正文在同域的静态文件里，不需要开浏览器**。
+
+1. 落盘 HTML，从 `#oa-boot` 的 JSON 取内容域：
+
+   ```bash
+   curl -sSL -m 30 -A '<桌面 Chrome UA>' "https://openartifacts.net/a/<id>" -o oa.html
+   grep -o '<script id="oa-boot" type="application/json">.*</script>' oa.html
+   # {"share":"<id>","title":"…","type":"docs","contentOrigin":"https://<sub>.openartifacts.net",…}
+   ```
+
+2. `<contentOrigin>/_share/manifest.json` 列全部文件：`doc/doc.json` 只有元数据与 visuals，**正文在 `doc/tabs/<tabId>.json`**（tabId 从 manifest 里那条 `doc/tabs/<tabId>.json` 的路径取）。
+3. 按 `blocks` 还原文本：
+
+   ```python
+   for b in blocks:
+       s = ''.join(x.get('text','') for x in (b.get('inline') or []))
+       h = (b.get('attrs') or {}).get('heading')
+       line = ('#'*h + ' ' + s) if h else s   # atom == 'media' 的 inline 占位成 [图片/视频]
+   ```
+
+4. 标题用 og:title；作者取正文署名（演讲类写「讲者（公司）」）。之后从上面的「串起流水线」第 3 步接着跑，跳过 curl 正文与 `#js_content` 解析。
+5. **体裁先判，再信分类器**：演讲实录 / 圆桌问答会被 `classify_article()` 判成 `行业应用`，按 SKILL.md 的体裁口径改成 `其他`，回执里写明改了什么。
+
 ## 坑
 
 - **别用 `execute_code` 跑 `import collect_v2`**：那个解释器没有 `pyyaml`，导入即 `ModuleNotFoundError: No module named 'yaml'`。写成 `.py` 文件用 `terminal` 的系统 `python3` 跑（脚本本身就是按这个解释器写的）。
