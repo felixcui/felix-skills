@@ -89,7 +89,13 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
    ```
 
 4. 标题用 og:title；作者取正文署名（演讲类写「讲者（公司）」）。之后从上面的「串起流水线」第 3 步接着跑，跳过 curl 正文与 `#js_content` 解析。
-5. **体裁先判，再信分类器**：演讲实录 / 圆桌问答会被 `classify_article()` 判成 `行业应用`，按 SKILL.md 的体裁口径改成 `其他`，回执里写明改了什么。
+5. **体裁先判，再信分类器**：演讲实录 / 圆桌问答会被 `classify_article()` 判成 `行业应用`，按 SKILL.md 的体裁口径改成 `其他`，回执里写明改了什么。改的时候 description 与 category 放进同一个 payload 一次改完：
+
+   ```json
+   {"update_records": {"<recID>": {"description": "<定稿摘要>", "category": "其他"}}}
+   ```
+
+   分两次命令改两个字段会多一轮回读，而且传播延迟期间看到「摘要新、分类旧」，容易误判成分类器又算了一遍。
 
 ## 坑
 
