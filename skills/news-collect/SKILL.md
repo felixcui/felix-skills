@@ -228,7 +228,7 @@ echo "https://example.com/article2" >> urls.txt
 >
 > ⚠️ **视频号分享页只有文案，没有视频和字幕**：`weixin.qq.com/sph/<id>` 会 302 到 `channels.weixin.qq.com/finder-preview/pages/sph?id=<id>`，页面是 SPA，渲染后只有文案、作者、发布日期、互动数，**没有 `<video>` 元素，也没有字幕或文字稿**。所以别跑 `collect_v2.py` 再让摘要模型编一段（只能复述标题），也别试着下载视频（地址带签名，拿不到）。正确动作是如实说明「只有文案、没有正文」，给用户两个选项：按文案改名入库一条（`description` 明写「短视频，仅有文案，无正文摘要」），或当链接收藏、不入库，由他定。
 >
-> **取文案最快的路径是 bsk（已登录 Chrome，比 collect_v2 不走弯路）**：`bsk session start --no-focus --json` → `bsk navigate "<sph 链接>" --session <id>` → `bsk cooperate sync --session <id> --json` 取 `observation_id` → `bsk evaluate "document.body.innerText.slice(0,800)" --session <id> --observation <obs>`，返回就是「标题/描述、发布日期、作者、赞/转/藏互动数」四行；同页 `document.querySelectorAll('video').length` 为 0（视频源带签名，拿不到也不下载）。用完 `bsk session stop <id>`。`bsk evaluate` 不带 `--observation` 会报错或返回空，别漏这个参数。
+> **取文案最快的路径是 bsk（已登录 Chrome，比 collect_v2 不走弯路）**：`bsk session start --no-focus --json` → `bsk navigate "<sph 链接>" --session <id>` → `bsk cooperate sync --session <id> --json` 取 `observation_id` → `bsk evaluate "document.body.innerText.slice(0,800)" --session <id> --observation <obs>`，返回就是「标题/描述、发布日期、作者、赞/转/藏互动数」四行；同页 `document.querySelectorAll('video').length` 为 0（视频源带签名，拿不到也不下载）。用完 `bsk session stop <id>`。`bsk evaluate` 不带 `--observation` 会报错或返回空，别漏这个参数。**bsk 参数形态**：`navigate` 的 URL、`click` 的 ref 都是位置参数（写成 `--url` / `--target` 会报 unexpected argument）；`evaluate` 之前必须先 `bsk cooperate sync`，否则报 `permission_denied: requires the context returned by the latest cooperate sync`（先 sync 再 evaluate，sync 后可带 `--scope page`）。**扫码遮罩**：部分 sph 链接打开先弹一层（observation 里是 `button "关闭"` + 二维码 +「可扫码前往微信观看此内容」），这时拿不到任何元数据——先 `bsk click @e1 --session <id>` 点掉关闭、再 `bsk cooperate sync`，标题、账号名、发布日期、赞/转/藏才出来；仍然是只有元数据、没有正文，照上面的口径拒绝入库并给用户两个选项。
 
 ## 配置
 
@@ -375,7 +375,7 @@ lark-cli base +record-list --base-token "Tn1vbRQyraNFvAstbqicUlIJnue" \
 
    ⚠️ **主语归属也要核**：脚本常把「背景里提到的公司或产品」写成发布方——原文前一段在讲 Anthropic 的 Claude Motion，后一段讲 OiiOii 上线同类功能，摘要开头就变成「Anthropic 推出 OiiOii Motion」。规则：摘要里每个「谁发布 / 谁做了 / 谁宣布」，都要在原文里找到**同一主语的句子**；两个产品/公司同时出现时各写一句，不要合并成一个主语。同类高发场景：同一赛道两家先后发布、大厂被当作创业公司产品的背书、文章开头用某巨头举例而主体是另一家。
 
-8. **分类门（回执前先判体裁，再看主题）**：体裁一分就先落类——播客 / 访谈 / 演讲实录 / AMA / 圆桌 / 闭门讨论（含「N 条信号」「N 个预判」这类多嘉宾观点汇编）/ 投资人观点、组织与职场观察 → `其他`；**对他人长文的解读稿同样算这一类**：媒体转述某投资人的行业预测、某高管演讲的读后感、某本书/某篇博客的导读，哪怕通篇在谈行业趋势与公司兴衰，也归 `其他` 而不是 `行业应用`——判据是「作者在表达判断，还是在讲某个应用怎么落地」；课程 / 教程合集 / 学习路线 → `个人生产力`；已上线成品应用 → `行业应用`；本体 / 知识工程 → `AI软件工程`；剩下的才按技术主题分。分类器见到「Agent」「模型」关键词会一律塞 `Agent基建` / `模型技术`，与体裁不符就 `+record-batch-update` 改掉、回读，回执里一句话写明改成了什么。
+8. **分类门（回执前先判体裁，再看主题）**：体裁一分就先落类——播客 / 访谈 / 演讲实录 / AMA / 圆桌 / 闭门讨论（含「N 条信号」「N 个预判」这类多嘉宾观点汇编）/ 投资人观点、组织与职场观察 → `其他`；**闭门讨论那类特别容易被带偏**：正文里满是 ARR、token 账单、定价、Agent 调用量这些商业数字，读着像行业分析，但作者是在转述一群人的判断而不是讲某个应用怎么落地，仍归 `其他`（`行业应用` 只给「某个 AI 应用在具体行业怎么落地」的产品与案例稿）；**对他人长文的解读稿同样算这一类**：媒体转述某投资人的行业预测、某高管演讲的读后感、某本书/某篇博客的导读，哪怕通篇在谈行业趋势与公司兴衰，也归 `其他` 而不是 `行业应用`——判据是「作者在表达判断，还是在讲某个应用怎么落地」；课程 / 教程合集 / 学习路线 → `个人生产力`；已上线成品应用 → `行业应用`；本体 / 知识工程 → `AI软件工程`；剩下的才按技术主题分。分类器见到「Agent」「模型」关键词会一律塞 `Agent基建` / `模型技术`，与体裁不符就 `+record-batch-update` 改掉、回读，回执里一句话写明改成了什么。
 
    **拿不准主题归属时，先看表里同类文章怎么归**：`+record-list --limit 60` 里 grep 相似主题的 title，读它的 `category`，保持同一主题在同一张表里归类一致（例：本体 / 知识工程 / RAG 落点相近，先确认前几篇归在哪，再决定要不要改）。单篇判错的代价是一次改值，同类前后不一致的代价是整张表无法按类别检索。
 
@@ -962,7 +962,7 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 >
 > **一眼看清「recID + 标题」对照**：`+record-list` 默认输出 markdown 表，recID 与 title 在同一行，用 `grep -oE '^\| reczz[A-Za-z0-9]+ \| .{0,20}'` 一次列出最近几条的 id 前缀与标题，比 ndjson 省事，也不用碰会退化成二维数组的 `--format json`。多篇连着处理、或上一篇被中断后回头补做时，用它挑出本篇的 recID，而不是取最新一条。
 >
-> **批量入库时的固定收尾**：每篇都走「取 recID → 写 `updNNN.json`（`{"update_records":{rid:{"description":...}}}`）→ `+record-batch-update --json @./updNNN.json` → 回读该 recID 的 title + description」；`ok: true` 不等于改对了记录，只等于命令执行了。回读用 `record_id / category / len(description)` 加一个只在本篇出现的词（产品名、架构名、独有术语）做断言即可，不必把整段摘要再打一遍——批量十篇时这一步省掉的 token 很可观。
+> **批量入库时的固定收尾**：每篇都走「取 recID → 写 `updNNN.json`（`{"update_records":{rid:{"description":...}}}`）→ `+record-batch-update --json @./updNNN.json` → 回读该 recID 的 title + description」；`ok: true` 不等于改对了记录，只等于命令执行了。**recID 只能从这条回读输出里取，不许按 `reczz…` 的格式拼一个、也不许沿用上一篇的 id**——拼出来的 id 写进 payload 要么命中不存在的记录、要么静默改到别人那条，而回读看起来「成功」（`ok: true`）。所以顺序是先在 `+record-list` 的输出里按标题认准本篇那条、拿到 recID，再写 `updNNN.json`；**别在还不知道 recID 时就把 payload 文件写好**（等于先猜后查）。回读用 `record_id / category / len(description)` 加一个只在本篇出现的词（产品名、架构名、独有术语）做断言即可，不必把整段摘要再打一遍——批量十篇时这一步省掉的 token 很可观。
 >
 > **写 `updNNN.json` 前从本地 md 里取摘要，不要照摘要再手抄一遍**：`re.search(r'## 摘要\n\n(.+?)\n\n---', md, re.S).group(1).strip()` 取出的就是刚 patch 进 md 的那段，直接序列化进 payload。手抄第二遍必然与 md 漂移（少一句限定、换个标点），下次按 md 检索就和表对不上。
 
