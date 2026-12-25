@@ -1457,6 +1457,71 @@ def push_to_feishu(url, title, summary, author="", webhook_url=None, category="�
         return False, {"error": str(e)}
 
 
+# ============ devmaster 精选资讯入库 ============
+
+FEATURED_NEWS_API_URL = "https://devmaster.cn/api/featured-news/ingest"
+
+
+def _skill_env_value(key):
+    """读取 news-collect/.env 里的单个变量（环境变量优先）"""
+    import os
+    val = os.getenv(key)
+    if val:
+        return val.strip()
+    env_path = Path(__file__).resolve().parent.parent / ".env"
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    return ""
+
+
+def ingest_to_featured_news(title, url, summary, source="", category="", tool=""):
+    """写入 devmaster.cn 精选资讯库（/api/featured-news/ingest），externalId 按 url 哈希生成以保证幂等"""
+    import hashlib
+
+    token = _skill_env_value("FEATURED_NEWS_INGEST_TOKEN")
+    if not token:
+        print("   ⚠️ FEATURED_NEWS_INGEST_TOKEN 未配置，跳过 devmaster 入库")
+        return False, {"error": "token missing"}
+
+    external_id = "news-collect:" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:16]
+    item = {
+        "externalId": external_id,
+        "title": title,
+        "url": url,
+        "description": summary,
+        "source": source or "",
+        "category": category or "",
+    }
+    if tool:
+        item["tool"] = tool
+
+    try:
+        resp = requests.post(
+            FEATURED_NEWS_API_URL,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+            },
+            json={"items": [item]},
+            timeout=30,
+        )
+        try:
+            result = resp.json()
+        except Exception:
+            result = {"raw": resp.text[:300]}
+        if resp.status_code == 200 and not (isinstance(result, dict) and result.get("error")):
+            print(f"   ✅ 已写入 devmaster 精选资讯库（externalId={external_id}）: {json.dumps(result, ensure_ascii=False)[:200]}")
+            return True, result
+        print(f"   ❌ devmaster 入库失败 HTTP {resp.status_code}: {json.dumps(result, ensure_ascii=False)[:300]}")
+        return False, result
+    except Exception as e:
+        print(f"   ❌ devmaster 入库异常: {e}")
+        return False, {"error": str(e)}
+
+
 # ============ IMA 知识库 ============
 
 def add_to_ima_kb(url):
@@ -1626,7 +1691,7 @@ def main():
     # 4. 推送到飞书多维表格
     category = classify_article(data['title'], summary, data.get('content', ''))
     if not args.no_push:
-        print("\n[4/5] 推送到飞书多维表格...")
+        print("\n[4/6] 推送到飞书多维表格...")
         source_name = data.get('source_name', '')
         print(f"   🏷️  分类: {category}")
         success, response = push_to_feishu(
@@ -1642,10 +1707,19 @@ def main():
         else:
             print(f"❌ 推送失败: {response.get('error', '未知错误')}")
             sys.exit(1)
+
+        print("\n[5/6] 写入 devmaster 精选资讯库（featured-news）...")
+        ingest_to_featured_news(
+            data['title'],
+            args.url,
+            summary,
+            source=source_name,
+            category=category,
+        )
     
     # 6. 添加到 IMA 知识库（排除 X/Twitter，IMA 无法解析其页面）
     if not args.no_push and IMA_KB_ENABLED and not is_twitter_url(args.url):
-        print("\n[5/5] 添加到 IMA 知识库...")
+        print("\n[6/6] 添加到 IMA 知识库...")
         try:
             add_to_ima_kb(args.url)
         except Exception as e:
