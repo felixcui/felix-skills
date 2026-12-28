@@ -117,6 +117,14 @@ echo "https://example.com/article2" >> urls.txt
 ```
 > 默认会将抓取的文章 Markdown 存储到 `~/work/github/media-conent/raw` 目录中。支持 `~/` 写法。
 
+## 坑：og:title 被塞进整篇正文（标题变成 1000+ 字）
+
+微信偶尔返回这种页面：`og:title` 不是标题而是「标题 + 全文」，`meta author` 为空，账号名只在页面 JS 里（`nick_name: 'xxx'`）。后果一条接一条：md 文件名超长、H1 撑爆、飞书 title 落成 1000+ 字的整篇正文、devmaster 入库 422（`items.0.title Invalid input`）。
+
+- **跑完 `collect_v2.py` 立刻看 title**：`len(title)>40` 或含 `\n` 就是中招。真标题就是第一行（`\n` 前那句），作者/来源取 JS 里的账号名——两种写法都见过：`var nickname = htmlDecode("xxx")` 与 `nick_name: 'xxx'`，两个都 grep 一遍（`grep -oE "var nickname = htmlDecode\\([^)]*\\)|nick_name: '[^']+'" art.html`）；这种页面 `meta author` 为空，别再拿 `author` 字段当账号名。
+- **md 要重建头，不是只改 `#` 行**：这种稿子的正文被挤在 H1 与 `**作者**` 行之间，单改 `# ` 会留下全文堵在头部。按「`#` 标题 / `**作者**` / `**来源**` / `---` / `## 摘要` / `---` / `## 正文`」整份重排。
+- **三处一起改**：md 改名（`2026-…_<真标题>.md`）、飞书 `+record-batch-update` 改 `title`/`source`/`description`、再单独调一次 `ingest_to_featured_news(...)` 补 devmaster（同 URL → 同 externalId，不会写重）。前两步做完再做第三步，否则 422 还会再来一次。
+
 ## 写入 devmaster 精选资讯库（2026-12-25 新增）
 
 流程第 5 步：飞书推送成功后，把同一条记录写入 devmaster 的精选资讯库。
