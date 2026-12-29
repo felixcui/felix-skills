@@ -117,13 +117,27 @@ echo "https://example.com/article2" >> urls.txt
 ```
 > 默认会将抓取的文章 Markdown 存储到 `~/work/github/media-conent/raw` 目录中。支持 `~/` 写法。
 
+## 单篇链接的固定批处理（已验证省往返的组合）
+
+用户只发一个 URL 时按这个顺序走，每篇固定 4 次调用：
+
+1. **一个 `terminal` 同时 curl + 拉快照**（互不依赖，别拆两轮）：`curl -sS -m 30 -A '<桌面 Chrome UA>' "<URL>" -o artNN.html`，并 `+record-list --base-token … --table-id … --as user --limit 80 --sort-json '[{"field":"updatetime","desc":true}]' --format ndjson --output ./r80aNN.ndjson --overwrite`。再一个 `execute_code` 从 `artNN.html` 取 `og:title` / `name="author"` / `var nickname = htmlDecode("…")`，对 80 条做归一化比对（`re.sub(r'[\s\W]','',t)`），打印「完全匹配条数」与「前 10 字命中的近似标题」（近似命中不是重复，读它 `description` 再判）。
+   - 顺手量 `len(og:title)`：>40 或含换行 → 脏标题页，先看下一节「og:title 被塞进整篇正文」，别直接跑脚本。
+2. **跑脚本**：`/opt/homebrew/bin/python3 scripts/collect_v2.py "<URL>"`，从末尾 JSON 取 `raw_markdown_path` 与 `title`。
+3. **一个 `execute_code` 完成改摘要 + 造 payload**：读 md → 写好摘要字符串先 `print(len(s))` 调到 470~560 → `re.sub(r'## 摘要\n\n.*?\n\n---', '## 摘要\n\n'+s+'\n\n---', md, count=1, flags=re.S)` 写回 md → `json.dump({'update_records':{rid:{'description':s}}}, open('./updNNN.json','w'))`。`rid` 用第 1 步快照里标题匹配的那条，别取「最新一条」。
+4. **一个 `terminal` 收尾**：`check_summary_facts.py "<raw.md>"`（看 N 与退出码，N 明显偏少要人工 grep）→ `+record-batch-update … --json @./updNNN.json` → `sleep 5` → `+record-list --limit 1 … --format ndjson --output ./rNNN.ndjson --overwrite` 回读，**先核对首条 title 与本文一致**再断言 `record_id / category / len(description)`（对不上就回 80 条快照按标题找）。
+
+回执照 [templates/single-article-receipt.md](templates/single-article-receipt.md)：标题 + 3~6 行摘要 + 一行落盘（📄 本地 md ｜ ✅ 飞书表 ｜ ✅ devmaster ｜ ✅ IMA）+ 至多两句相关。
+
 ## 坑：og:title 被塞进整篇正文（标题变成 1000+ 字）
 
 微信偶尔返回这种页面：`og:title` 不是标题而是「标题 + 全文」，`meta author` 为空，账号名只在页面 JS 里（`nick_name: 'xxx'`）。后果一条接一条：md 文件名超长、H1 撑爆、飞书 title 落成 1000+ 字的整篇正文、devmaster 入库 422（`items.0.title Invalid input`）。
 
+- **查重那步 curl 已经拿到页面，顺手量一下 `og:title`**：长度 >40 或含换行就是这种脏页面——**这时先别跑 `collect_v2.py`**。跑之前去改标题，等于表里那条、md 文件名、devmaster 三处全都要返工；先看准了再决定是手工走 [references/manual-ingest.md](references/manual-ingest.md) 补录，还是跑完脚本立刻按下面三步修。
 - **跑完 `collect_v2.py` 立刻看 title**：`len(title)>40` 或含 `\n` 就是中招。真标题就是第一行（`\n` 前那句），作者/来源取 JS 里的账号名——两种写法都见过：`var nickname = htmlDecode("xxx")` 与 `nick_name: 'xxx'`，两个都 grep 一遍（`grep -oE "var nickname = htmlDecode\\([^)]*\\)|nick_name: '[^']+'" art.html`）；这种页面 `meta author` 为空，别再拿 `author` 字段当账号名。
-- **md 要重建头，不是只改 `#` 行**：这种稿子的正文被挤在 H1 与 `**作者**` 行之间，单改 `# ` 会留下全文堵在头部。按「`#` 标题 / `**作者**` / `**来源**` / `---` / `## 摘要` / `---` / `## 正文`」整份重排。
+- **md 要重建头，不是只改 `#` 行**：这种稿子的正文被挤在 H1 与 `**作者**` 行之间，单改 `# ` 会留下全文堵在头部。按「`#` 标题 / `**作者**` / `**来源**` / `---` / `## 摘要` / `---` / `## 正文`」整份重排；重建后先 `read_file` 看前 40 行确认顺序（摘要在前、正文在后），再改写摘要。
 - **三处一起改**：md 改名（`2026-…_<真标题>.md`）、飞书 `+record-batch-update` 改 `title`/`source`/`description`、再单独调一次 `ingest_to_featured_news(...)` 补 devmaster（同 URL → 同 externalId，不会写重）。前两步做完再做第三步，否则 422 还会再来一次。
+- **修法是手工三处改，不要在没问过用户之前去改 `collect_v2.py` 加标题守卫**：脚本改动要先征求用户同意；可以在回执末尾提一句「要不要加个标题超 40 字就取首行的守卫」，等答复再动。
 
 ## 写入 devmaster 精选资讯库（2026-12-25 新增）
 
@@ -943,6 +957,8 @@ YouTube 视频页面正文有限，`collect_v2.py` 抓取后 GLM 可能生成 0 
 **数字超过 8 个时先取舍再动笔**：分节多、每段带两三个数字的工程长文（评测集规模、消融实验、发布参数、成本实测）最容易一写就冲到 530~600——保留「规模 / 效果 / 成本」三类结论数字，砍掉中间参数（采样次数、阈值、表数量、帧数、权限项数这类过程值），只留一组最有说服力的对比。数字堆得越全，结论越模糊，回执也越压不进 15 行。**别在同一篇上连做两轮「删词式」压缩**：一次只省 10~20 字，说明起点就超了；直接按上一条的四步顺序整句删。首稿预算这样分配：一句说清「是什么 + 谁做的」（60~80 字）、3~5 个硬数字撑住主体（250~300 字）、一句结论或口径（60~80 字）。动笔时主动舍弃三类内容——同类方案的评语、「他认为/他强调这很重要」这种态度句、可从上下文推出的中间步骤。**定稿带宽 470~560**；真压不下去时整句删，而不是逐词替换（逐词一轮只省 10~20 字，永远追不上 550 的起点）。
 
 **写完立刻在代码里量长度，别靠目测**：`print(len(summary))`，>450 就按固定顺序压——① 删对同类方案的评语和「作者认为…」这类判断句；② 同类枚举并成一组，只留最硬的 5~8 个数字；③ 删「这也是 / 这一步 / 其实 / 也就是说」这类连接词；④ 仍超就砍最后一层的细节，保住前两层骨架。压到 380 以内再回填表格，**不要先写 450+ 字进表再回头改**（一篇文章改三遍，每次都得多回读一次）。
+
+**用 `str.replace` 改摘要时，替换前后 `len()` 相同就说明没命中**：锚点少一个句号、多一个半角空格都会静默 no-op（写完回读还是旧摘要，字数一字不差）。发现 `len` 没变先打印锚点确认存在，再改；别以为是长度控制起了作用。
 
 **顺序上先定稿再落盘**：在 `execute_code` 里把摘要写成字符串 → `print(len(...))` 调到 450 以内 → 再一次性 `patch` 本地 md、并从 md 里 regex 取出写 `updNNN.json`。先 patch 进 md 再量长度，超了就得回头再 patch，每篇白白多一轮读写。
 
