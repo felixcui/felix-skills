@@ -153,6 +153,15 @@ print('ima:', c.add_to_ima_kb('<url>'))
 - **30 秒是脚本调用 lark-cli 的超时预算，不是内容问题**：不要为它去改 `collect_v2.py` 的超时值（改脚本要先征求用户同意），在回执里提一句「脚本推送超时已手工补齐，要不要把超时调长」由用户定。
 - **跑完脚本先看后三步各自打了 ✅ 再走补写摘要**：只看到 `raw_markdown_path` 就以为流程全成，会把「表里没记录 / devmaster 没写 / IMA 没导」三件事一起漏掉。
 
+## 改 md 别把文件写空（`open(p,'w')` 先截断）
+
+`execute_code` 里改摘要的常见写法是 `c=open(p,encoding='utf-8').read()` → re.sub → `open(p,'w').write(c)`。**如果先执行了 `open(p,'w')` 再 read，文件当场被截成 0 字节**（`w` 打开即截断），后面 `re.sub` 匹配不到、写出空串，md 就没了——表格里摘要看着正常，本地 md 变空，之后每次检索都对不上。
+
+- **铁律**：一个文件只 open 一次做读，写用 `with open(p,'w') as f: f.write(new)`，且 `new` 一定是从**已读出的变量**算出来的；不要在同一个 cell 里既 `open(p,'w')` 又 `open(p).read()`。写完立刻 `ls -la` 看字节数不为 0 再继续。
+- **`check_summary_facts.py` 打印「没有摘要可检查」= 假绿**：这是 `## 摘要` 段整段不见了（文件被清空/结构被破坏），不是「0 个数字通过」。看到这行就停下查 md 大小、别往下写表，更别把它当核对通过写进回执。
+- **写空了怎么恢复（已实操）**：别手工拼正文，用抓取器重造——import collect_v2，`a = c.fetch_article(url)`（返回 dict：`title / author / source_name / content / url`）→ `md = c.create_markdown_content(a['title'], a['author'], url, 摘要, a['content'])` → 写回原路径。摘要从上一步存下的 `upd*.json` 里取（`json.load(...)['update_records'][rid]['description']`），不用重写一遍。重造后 `read_file` 看前 20 行确认「# 标题 / 作者 / 来源 / ## 摘要 / ## 正文」顺序，再跑一次 `check_summary_facts.py`（应出现「N 个数字全部能在正文中找到」），并核对表格里那条 `description` 长度没变。**devmaster 已写的条目不用重发**（externalId 幂等，摘要长度也没变）。
+- 这类事故要在回执里如实说一句「写回时把 md 清空过一次，已从原文重新生成并回读确认」——一句话就够，不要吞掉。
+
 ## 坑：og:title 被塞进整篇正文（标题变成 1000+ 字）
 
 微信偶尔返回这种页面：`og:title` 不是标题而是「标题 + 全文」，`meta author` 为空，账号名只在页面 JS 里（`nick_name: 'xxx'`）。后果一条接一条：md 文件名超长、H1 撑爆、飞书 title 落成 1000+ 字的整篇正文、devmaster 入库 422（`items.0.title Invalid input`）。
